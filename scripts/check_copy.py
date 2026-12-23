@@ -32,12 +32,17 @@ for f in ROOT.rglob('*.html'):
  s=f.read_text(); rel=f.relative_to(ROOT)
  if re.search(r'€|EUR|₽|(?:50|60)\s*(?:евро|руб)',s):errors.append(f'{rel}: public price remains')
  if re.search(r'(?<![а-я])очн[а-я]*|пилот|редакционный план|Петрусева\.pdf',s,re.I):errors.append(f'{rel}: outdated format or service language')
+ if re.search(r'европейск\w* сертификац|(?:гештальт-терапевта?|сертификация) EAGT',s,re.I):
+  errors.append(f'{rel}: mention EAGT as a certification standard only')
  if 'fonts.googleapis.com' in s:errors.append(f'{rel}: external font loading')
  for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>',s,re.S):
   try: json.loads(block)
   except ValueError:errors.append(f'{rel}: invalid JSON-LD')
 for path in ['index.html','about/index.html']:
- check_text(path,['EAGT','Московский институт психоанализа'])
+ body=plain(page(path).split('<main',1)[1].split('</main>',1)[0])
+ if 'по стандартам европейской ассоциации гештальт-терапии' not in body.lower() or 'EAGT' not in body:
+  errors.append(f'{path}: missing EAGT standards in visible certification text')
+ check_text(path,['Московский институт психоанализа'])
 if len(DATA['help'])!=7 or len(DATA['faq'])!=13 or len(DATA['story'])!=12:errors.append('incomplete author source')
 if 'noindex, follow' not in page('articles/index.html'):errors.append('articles must stay noindex')
 if errors:print('\n'.join(errors),file=sys.stderr);sys.exit(1)
