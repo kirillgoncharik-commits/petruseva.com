@@ -204,6 +204,20 @@ if (helpList) {
   }));
 }
 followHash(Boolean(location.hash));
+// On a direct visit, swapping in the local fonts can move headings above the
+// viewport. Re-align once after layout settles, unless the visitor took over.
+if (location.hash && document.fonts) {
+  const initialAnchor = location.hash;
+  const stop = new AbortController();
+  for (const type of ['wheel', 'pointerdown', 'touchstart', 'keydown']) {
+    window.addEventListener(type, () => stop.abort(), { passive: true, signal: stop.signal });
+  }
+  window.addEventListener('load', async () => {
+    await document.fonts.ready;
+    if (!stop.signal.aborted && location.hash === initialAnchor) followHash();
+    stop.abort();
+  }, { once: true, signal: stop.signal });
+}
 window.addEventListener('hashchange', () => followHash());
 window.addEventListener('popstate', () => followHash());
 document.querySelectorAll('[data-faq]').forEach(details => details.addEventListener('toggle', () => { if (details.open) track('faq_open'); }));

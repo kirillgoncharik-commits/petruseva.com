@@ -112,7 +112,7 @@ ul { padding-left: 1.2em; }
 .price-card p:not(.eyebrow):not(.session-duration) { font-size: 16px; color: var(--ink-soft); }
 .price-contact { margin-top: 20px; }
 .price-contact .actions { gap: 12px 20px; }
-.payment-copy { margin-top: 42px; padding-top: 30px; border-top: 1px solid var(--line); max-width: 76ch; font-size: 16px; }
+.payment-copy { scroll-margin-top: 24px; margin-top: 42px; padding-top: 30px; border-top: 1px solid var(--line); max-width: 76ch; font-size: 16px; }
 .payment-copy p { margin-bottom: 14px; }
 .conditions-layout { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 72px; }
 .condition-block { border-top: 1px solid var(--line); padding-top: 24px; }
