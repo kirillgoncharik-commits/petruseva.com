@@ -44,6 +44,25 @@ for path in ['index.html','about/index.html']:
   errors.append(f'{path}: missing EAGT standards in visible certification text')
  check_text(path,['Московский институт психоанализа'])
 if len(DATA['help'])!=7 or len(DATA['faq'])!=13 or len(DATA['story'])!=12:errors.append('incomplete author source')
-if 'noindex, follow' not in page('articles/index.html'):errors.append('articles must stay noindex')
+notes=json.loads((ROOT/'content/notes.json').read_text())
+if len(notes)<4: errors.append('missing relationship articles')
+for note in notes:
+ path='articles/'+note['slug']+'/index.html'
+ check_text('articles/index.html',[note['title'], note['lead']])
+ check_text(path,[note['title'],note['lead']]+[s for h,ps in note['sections'] for s in [h,*ps]])
+ if 'noindex' in page(path):errors.append(path+': published article marked noindex')
+if 'noindex' in page('articles/index.html') or 'появятся здесь позже' in page('articles/index.html'):errors.append('published articles must replace the previous placeholder')
+if re.search('черновик|черновая версия|согласовывается с',page('privacy.html'),re.I):errors.append('unfinished privacy text')
+for route in ['individual-therapy','couples-therapy']:
+ text=page(route+'/index.html').split('<main',1)[1].split('</main>')[0]
+ if 'href="#faq-03"' not in text or 'href="/'+route+'/"' in text:errors.append(route+': wrong first meeting link')
+for route in ['index.html','contact/index.html','emigration-adaptation/index.html']:
+ text=page(route)
+ for match in ['id="format-couple"','id="format-individual"','id="faq-06"','id="conditions"']:
+  if match not in text:errors.append(route+': missing '+match)
+ for key in ['late','cancellation']:
+  phrase=next(x for x in DATA['conditions'] if x['id']==key)['paragraphs'][0]
+  if text.count(phrase)!=1:errors.append(route+': repeated or missing '+key)
+ if text.index('id="conditions"')>text.index('100%'):errors.append(route+': payment not visible at conditions anchor')
 if errors:print('\n'.join(errors),file=sys.stderr);sys.exit(1)
 print('PASS: all author paragraphs, 7 topics, 13 FAQ, 12 story paragraphs; online-only; no public prices.')

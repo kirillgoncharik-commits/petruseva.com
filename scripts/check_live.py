@@ -7,7 +7,7 @@ import hashlib,json,os,re,sys,xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
 BASE=os.environ.get('SITE_BASE_URL','https://petruseva.com').rstrip('/')
 ns={'s':'http://www.sitemaps.org/schemas/sitemap/0.9'}
-urls=[x.text.replace('https://petruseva.com','') for x in ET.parse(ROOT/'sitemap.xml').findall('.//s:loc',ns)]+['/articles/','/privacy','/robots.txt','/sitemap.xml']
+urls=[x.text.replace('https://petruseva.com','') for x in ET.parse(ROOT/'sitemap.xml').findall('.//s:loc',ns)]+['/privacy','/robots.txt','/sitemap.xml'] + re.findall(r'/assets/site\.[a-f0-9]{12}\.(?:css|js)', (ROOT/'index.html').read_text())
 def check(route):
  file=ROOT/(route.lstrip('/')+'index.html' if route.endswith('/') else route.lstrip('/')+('.html' if route=='/privacy' else ''))
  try:

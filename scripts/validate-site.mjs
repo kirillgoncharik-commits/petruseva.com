@@ -1,10 +1,18 @@
 import { readFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 
 const root = new URL('..', import.meta.url).pathname;
 const sitemap = readFileSync(join(root, 'sitemap.xml'), 'utf8');
 const urls = [...sitemap.matchAll(/<loc>https:\/\/petruseva\.com([^<]*)<\/loc>/g)].map((match) => match[1] || '/');
 const errors = [];
+const publicAssets = ['js','css'].map(ext => {
+  const bytes = readFileSync(join(root, 'assets/site.'+ext));
+  const hash = createHash('sha256').update(bytes).digest('hex').slice(0,12);
+  const url = '/assets/site.' + hash + '.' + ext;
+  if (!existsSync(join(root,url)) || !readFileSync(join(root,url)).equals(bytes)) errors.push('Missing or outdated '+url);
+  return url;
+});
 const titles = new Map();
 const canonicals = new Map();
 
@@ -38,7 +46,7 @@ for (const urlPath of urls) {
   if (canonical !== `https://petruseva.com${urlPath}`) errors.push(`${urlPath}: canonical ${canonical || 'отсутствует'}`);
   if (h1s.length !== 1) errors.push(`${urlPath}: H1 — ${h1s.length}`);
   if (/name="robots"\s+content="[^"]*noindex/i.test(html)) errors.push(`${urlPath}: sitemap URL содержит noindex`);
-  if (!html.includes('/assets/site.js')) errors.push(`${urlPath}: не подключён site.js`);
+  for (const asset of publicAssets) if (!html.includes(asset)) errors.push(`${urlPath}: не подключён ${asset}`);
   if (html.includes('googletagmanager.com/gtag/js')) errors.push(`${urlPath}: GA4 загружается до согласия`);
 
   if (titles.has(title)) errors.push(`${urlPath}: повтор title со страницей ${titles.get(title)}`);
@@ -75,7 +83,9 @@ for (const slug of ['bar', 'montenegro']) {
   if (html.includes('LocalBusiness') || /streetAddress|postalCode/.test(html)) errors.push(`/${slug}/: найден фиктивный локальный адрес`);
 }
 
-if (urls.length !== 16) errors.push(`sitemap: ожидалось 16 URL, найдено ${urls.length}`);
+const notes = JSON.parse(readFileSync(join(root,'content/notes.json'),'utf8'));
+const expectedPaths = ['/', '/about/', '/contact/', '/individual-therapy/', '/couples-therapy/', '/anxiety-stress/', '/boundaries-self-esteem/', '/emigration-adaptation/', '/where-i-work/', '/montenegro/', '/bar/', ...onlineOnly.map(slug => '/'+slug+'/'), '/articles/', ...notes.map(note => '/articles/'+note.slug+'/')];
+if (urls.length !== expectedPaths.length || expectedPaths.some(path => !urls.includes(path))) errors.push('sitemap: проверьте список адресов сайта и всех статей');
 if (!readFileSync(join(root, '404.html'), 'utf8').includes('noindex,follow')) errors.push('/404.html: нет noindex,follow');
 if (readFileSync(join(root, 'assets/site.js'), 'utf8').includes('googletagmanager.com') === false) errors.push('site.js: отсутствует согласованная загрузка GA4');
 

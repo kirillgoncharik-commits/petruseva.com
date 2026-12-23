@@ -1,4 +1,14 @@
 
+// Mark QA sessions before analytics initializes. Don't collect from previews.
+const testVisit = (() => {
+  const q = new URLSearchParams(location.search);
+  const marked = q.has('codex_test') || q.get('utm_medium') === 'qa';
+  try {
+    if (marked) sessionStorage.setItem('petruseva_qa', '1');
+    return marked || sessionStorage.getItem('petruseva_qa') === '1';
+  } catch { return marked; }
+})();
+const collectTraffic = !testVisit && location.hostname === 'petruseva.com';
   // Send a clean page address; campaign labels are separate from contact/form query strings.
   function analyticsContext() {
     const context = {
@@ -13,7 +23,6 @@
       const value = query.get(utm);
       if (value && /^[a-zA-Z0-9_. -]{1,100}$/.test(value) && !/\d{7}/.test(value)) context[field] = value;
     }
-    if (query.get('codex_test') === 'seo_20261107') { context.debug_mode = true; context.test_run = 'seo_20261107'; }
     return context;
   }
   function analyticsPage() {
@@ -34,6 +43,7 @@ function cleanURL(value) {
   try { const u = new URL(value); return u.origin + u.pathname; } catch { return ''; }
 }
 function enableAnalytics() {
+  if (!collectTraffic) return;
   window[`ga-disable-${ANALYTICS_ID}`] = false;
   if (analyticsLoaded) {
     window.gtag('consent', 'update', { analytics_storage: 'granted' });
@@ -72,7 +82,7 @@ function disableAnalytics() {
 }
 const placements = new Set(['header', 'hero', 'pricing', 'final', 'content', 'footer']);
 function track(name, values = {}) {
-  if (currentConsent !== 'granted' || typeof window.gtag !== 'function') return;
+  if (!collectTraffic || currentConsent !== 'granted' || typeof window.gtag !== 'function') return;
   window.gtag('event', name, { ...analyticsPage(), ...values });
 }
 function mountConsentBanner(settings = false) {
@@ -81,7 +91,7 @@ function mountConsentBanner(settings = false) {
   const banner = document.createElement('aside');
   banner.className = 'consent-banner';
   banner.setAttribute('aria-label', 'Настройки аналитики');
-  banner.innerHTML = `<div><strong>${settings ? 'Настройки аналитики' : 'Можно собирать статистику посещений?'}</strong>${settings ? `<p>Сейчас аналитика ${currentConsent === 'granted' ? 'включена' : 'отключена'}.</p>` : ''}<p>Она помогает понять, какие страницы полезны. Сайт работает и без аналитики. <a href="/privacy.html">Подробнее</a>.</p></div><div class="consent-actions"><button class="button button-secondary" type="button" data-consent="denied">${settings ? 'Отключить' : 'Нет'}</button><button class="button button-primary" type="button" data-consent="granted">${settings ? 'Включить' : 'Да'}</button></div>`;
+  banner.innerHTML = `<div><strong>${settings ? 'Настройки аналитики' : 'Разрешить Google Analytics?'}</strong>${settings ? `<p>Сейчас Google Analytics ${currentConsent === 'granted' ? 'включён' : 'отключён'}.</p>` : ''}<p>Статистика помогает улучшать сайт. Выбор можно изменить внизу страницы. <a href="/privacy.html">Подробнее</a>.</p></div><div class="consent-actions"><button class="button button-secondary" type="button" data-consent="denied">${settings ? 'Отключить' : 'Нет'}</button><button class="button button-primary" type="button" data-consent="granted">${settings ? 'Включить' : 'Да'}</button></div>`;
   const returnFocus = settings ? document.activeElement : null;
   banner.addEventListener('click', event => {
     const button = event.target.closest('[data-consent]');
@@ -125,6 +135,30 @@ if (navToggle && siteNav) {
   });
   window.matchMedia('(min-width: 901px)').addEventListener('change', event => { if (event.matches) closeMenu(); });
 }
+const composer = document.querySelector('[data-composer]');
+if (composer) {
+  const picker = composer.querySelector('.draft-picker');
+  const drafts = composer.querySelector('template').content;
+  picker.hidden = false;
+  function updateDraft() {
+    const choice = picker.querySelector(':checked')?.value;
+    const text = [...drafts.querySelectorAll('[data-id]')].find(node => node.dataset.id === choice)?.textContent;
+    if (!text) return;
+    composer.querySelector('[data-draft]').textContent = text;
+    for (const a of composer.querySelectorAll('a[data-channel]')) {
+      const url = new URL(a.href);
+      url.search = '?text=' + encodeURIComponent(text);
+      a.href = url.toString();
+      a.dataset.format = choice;
+    }
+  }
+  picker.addEventListener('change', () => {
+    updateDraft();
+    track('format_choose', { format: picker.querySelector(':checked').value, placement: 'hero' });
+  });
+  window.addEventListener('pageshow', updateDraft);
+  updateDraft();
+}
 const helpList = document.querySelector('.help-list');
 const helpItems = [...document.querySelectorAll('[data-help]')];
 function setHelp(item) {
@@ -141,7 +175,7 @@ function followHash(scroll = true) {
   try { id = decodeURIComponent(location.hash.slice(1)); } catch { return; }
   const target = document.getElementById(id);
   const item = target?.closest('[data-help]');
-  if (helpList) setHelp(item || helpItems[0]);
+  if (helpList && (item || !id || id === 'help')) setHelp(item || helpItems[0]);
   const details = target?.closest('details');
   if (details) details.open = true;
   if (scroll && target) {
@@ -156,7 +190,17 @@ if (helpList) {
     const opened = item.querySelector('button').getAttribute('aria-expanded') !== 'true';
     setHelp(opened ? item : null);
     history.pushState(null, '', opened ? `#${item.id}` : '#help');
-    if (opened) track('help_open');
+    if (opened) {
+      track('help_open');
+      // Collapsing a long previous panel can move the new heading off screen.
+      if (matchMedia('(max-width: 760px)').matches) {
+        const button = item.querySelector('button');
+        const bounds = button.getBoundingClientRect();
+        if (bounds.top < 0 || bounds.bottom > window.innerHeight * .65) {
+          button.scrollIntoView({ block: 'start', behavior: 'instant' });
+        }
+      }
+    }
   }));
 }
 followHash(Boolean(location.hash));
@@ -167,14 +211,23 @@ document.addEventListener('click', event => {
   const a = event.target.closest('a[href]');
   if (!a) return;
   const placement = a.dataset.placement || (a.closest('.site-header') ? 'header' : a.closest('.site-footer') ? 'footer' : 'content');
+  const area = placements.has(placement) ? placement : 'content';
+  const format = ['individual','couple','unsure'].includes(a.dataset.format) ? a.dataset.format : 'general';
   if (a.dataset.channel === 'whatsapp' || a.dataset.channel === 'telegram') {
-    track('contact_click', { channel: a.dataset.channel, placement: placements.has(placement) ? placement : 'content' });
+    track('contact_click', { channel: a.dataset.channel, placement: area, format });
+  } else if (a.dataset.selectFormat) {
+    track('format_choose', { format: a.dataset.selectFormat, placement: area });
   } else if (a.hasAttribute('data-education')) {
     track('education_open');
-  } else if (/^\/contact\/?(?:#.*)?$/.test(a.getAttribute('href'))) {
-    track('click_booking', { placement: placements.has(placement) ? placement : 'content' });
+  } else if (a.pathname === '/contact/' && a.origin === location.origin) {
+    if (a.hash === '#conditions') track('conditions_open', { placement: area });
+    else if (a.hash === '#choose') track('format_choose', { format: 'unsure', placement: area });
+    else if (a.hasAttribute('data-booking') && a.pathname !== location.pathname) {
+      // Legacy event name: contact page navigation, never a confirmed appointment.
+      track('click_booking', { placement: area });
+    } else if (a.pathname !== location.pathname) track('contact_page_open', { placement: area });
   }
-  if (a.hash && a.origin === location.origin && a.pathname === location.pathname) {
+  if (a.hash && a.origin === location.origin && a.pathname === location.pathname && a.search === location.search && a.hash === location.hash) {
     // Clicking the same hash must also reopen a previously closed FAQ or topic.
     requestAnimationFrame(() => followHash());
   }
@@ -183,7 +236,7 @@ const formats = document.getElementById('pricing');
 if (formats && 'IntersectionObserver' in window) {
   const observer = new IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting) && currentConsent === 'granted') { track('format_view'); observer.disconnect(); }
-  }, { threshold: .2 });
+  }, { threshold: 0 });
   observer.observe(formats);
 }
 document.querySelectorAll('[data-year]').forEach(node => { node.textContent = String(new Date().getFullYear()); });
